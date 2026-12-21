@@ -1,0 +1,81 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unpack project zip
+        run: |
+          ZIP_FILE=$(ls *.zip | head -n 1)
+          echo "Using zip: $ZIP_FILE"
+          unzip -o "$ZIP_FILE" -d project_src
+          if [ ! -f project_src/package.json ]; then
+            SUBDIR=$(find project_src -maxdepth 2 -name package.json | head -n 1 | xargs dirname)
+            cp -r "$SUBDIR"/* project_src/ || true
+          fi
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: project_src/package-lock.json
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install dependencies
+        working-directory: project_src
+        run: npm ci || npm install
+
+      - name: Ensure Vite relative base path
+        working-directory: project_src
+        run: |
+          if [ -f vite.config.ts ] || [ -f vite.config.js ]; then
+            node -e '
+              const fs = require("fs");
+              const file = fs.existsSync("vite.config.ts") ? "vite.config.ts" : "vite.config.js";
+              let content = fs.readFileSync(file, "utf8");
+              if (!content.includes("base:")) {
+                content = content.replace(/defineConfig\(\s*\{/, "defineConfig({\n  base: \"./\",");
+                fs.writeFileSync(file, content);
+              }
+            '
+          fi
+
+      - name: Build web app
+        working-directory: project_src
+        run: npm run build
+
+      - name: Install Capacitor and add Android
+        working-directory: project_src
+        run: |
+          npm install @capacitor/core @capacitor/cli @capacitor/android --no-save
+          if [ ! -d android ]; then
+            npx cap init "Beyblade Game" "com.example.beyblade" --web-dir=dist || true
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Build Debug APK
+        working-directory: project_src/android
+        run: ./gradlew assembleDebug
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: beyblade-debug-apk
+          path: project_src/android/app/build/outputs/apk/debug/app-debug.apk
+          
