@@ -78,6 +78,7 @@ jobs:
 
           ICON_PATH="icon.png"
           if [ -f "$ICON_PATH" ]; then
+            rm -rf project_src/android/app/src/main/res/mipmap-anydpi-v26
             mkdir -p project_src/android/app/src/main/res/mipmap-mdpi \
                      project_src/android/app/src/main/res/mipmap-hdpi \
                      project_src/android/app/src/main/res/mipmap-xhdpi \
@@ -99,3 +100,4 @@ jobs:
         with:
           name: beyblade-debug-apk
           path: project_src/android/app/build/outputs/apk/debug/app-debug.apk
+          
